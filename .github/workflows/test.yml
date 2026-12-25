@@ -14,6 +14,7 @@ jobs:
         run: |
           shellcheck *.sh
           python3 -m py_compile setup.py
+          python3 requests/test.py
       - name: Settings   # the Archive stays out: it is not ours to test, and it may not answer
         run: |
           sed -e "s/^ADDRESS=.*/ADDRESS=$(hostname -I | cut -d' ' -f1)/" -e "s/^INTERNET_ARCHIVE=.*/INTERNET_ARCHIVE=off/" \

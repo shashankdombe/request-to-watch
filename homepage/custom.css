@@ -39,39 +39,36 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .site-monitor-status:has(> .bg-rose-500) { margin-right: 6px; }
 .site-monitor-status > .bg-rose-500::before { content: "!"; }
 
-/* 1. downloading now: a card with one row per film or episode */
-.services-group:nth-child(1) .services-list { display: block; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+/* 1. your requests: a card with one flat row per film or series; custom.js marks the rows that download or need attention */
+.services-group:nth-child(1) .services-list { display: block; padding: 4px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
 .services-group:nth-child(1) .service-card { border: 0; background: none !important; overflow: visible; }
-.services-group:nth-child(1) :is(.service-title, .service-container) { display: none; }
-.service-card > .h-5 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; height: auto; margin: 0; padding: 0; background: none; color: inherit; }
-.service:has(.h-5) ~ .service:has(.h-5), .service-card > .h-5 ~ .h-5 { margin-top: 20px; }
-.h-5::before { content: ""; grid-area: 2 / 1 / 3 / 3; height: 8px; border-radius: 9999px; background: var(--border); }
-.h-5 > :nth-child(1) { position: static; grid-area: 2 / 1 / 3 / 3; z-index: 1; height: 8px; min-width: 8px; margin: 0; border-radius: 9999px; background: var(--primary); transition: width 0.6s; }
-.h-5 > [style="width: 0%;"] { min-width: 0; }
-.h-5 > :nth-child(2) { grid-area: 1 / 1; height: auto; margin: 0; align-self: end; }
-.h-5 > :nth-child(2) > div { position: static; font-size: 18px; line-height: 28px; font-weight: 600; }
-.h-5::after { content: attr(data-percent); grid-area: 1 / 2; align-self: end; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.h-5 > :nth-child(3) { grid-area: 3 / 1 / 4 / 3; justify-content: flex-start; margin: 0; padding: 0; font-size: 0; }
-.h-5 > :nth-child(3)::after { content: attr(data-text); font-size: 15px; line-height: 20px; color: var(--foreground); }
+.services-group:nth-child(1) .service-title { display: none; }
+[data-name="Requests"] .flex-1 { flex: none; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content); align-items: center; gap: 12px; min-height: 44px; margin: 0; padding: 6px 0; border-radius: 0; background: none !important; }
+[data-name="Requests"] .flex-1 + .flex-1 { border-top: 1px solid var(--border); }
+[data-name="Requests"] .flex-1 > :first-child { padding: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 17px; line-height: 22px; padding-bottom: 1px; font-weight: 600; }
+[data-name="Requests"] .flex-1 > :last-child { max-width: min(50vw, 420px); }
+[data-name="Requests"] .flex-1 > :last-child > div { margin: 0; text-wrap: balance; font-size: 15px; line-height: 18px; font-weight: 400; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+[data-name="Requests"] [data-kind="alert"] > :last-child > div { color: var(--negative); font-weight: 600; }
+[data-name="Requests"] [data-kind="ready"] > :last-child > div { color: var(--primary-text); }
+[data-name="Requests"] [data-kind="bar"] { padding-bottom: 14px; }
+[data-name="Requests"] [data-kind="bar"] > :last-child > div { color: var(--foreground); }
+[data-name="Requests"] [data-kind="bar"]::after { content: ""; position: absolute; inset: auto 0 6px; height: 4px; border-radius: 9999px; background: linear-gradient(var(--primary), var(--primary)) 0 / var(--done) 100% no-repeat var(--border); }
 
-/* total speed, on the heading's line */
+/* total speed, on the heading's line, only while something downloads */
 [data-name="Speed"] { position: absolute; top: 0; right: 0; }
-[data-name="Speed"] .service-container { display: block !important; }
+.services-group:nth-child(1):not(:has([data-kind="bar"])) [data-name="Speed"]:not(:has(details)) { display: none; }
 [data-name="Speed"] .service-block { margin: 0; padding: 0; background: none; }
 [data-name="Speed"] .service-block-value { font-size: 15px; line-height: 28px; color: var(--muted-foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
 [data-name="Speed"] .service-block-label { display: none; }
 
-/* nothing to download, still loading, or an app that doesn't answer */
-.services-group:nth-child(1):not(:has(.h-5, details)) :is(button, [data-name="Speed"]) { display: none; }
-.services-group:nth-child(1):not(:has(.h-5, details)) .services-list { margin: 0; padding: 0; border: 0; background: none; }
-.services-group:nth-child(1):not(:has(.h-5, details)) .services-list::before { content: "Nothing is downloading"; font-size: 15px; line-height: 20px; color: var(--muted-foreground); }
-.services-group:nth-child(1):not(:has(.h-5, details)):has(:is([data-name="Films"], [data-name="Shows"]) .animate-pulse) .services-list::before { content: "Checking downloads"; }
-.services-group:nth-child(1) details { padding: 0; pointer-events: none; }
+/* still loading, or an app that doesn't answer */
+[data-name="Requests"] .animate-pulse > div { font-size: 0 !important; }
+[data-name="Requests"] .animate-pulse > div::before { content: "Checking your requests"; font-size: 15px; font-weight: 400; color: var(--muted-foreground); }
+.services-group:nth-child(1) details { padding: 10px 0; pointer-events: none; }
 .services-group:nth-child(1) details > :is(summary > div, div) { display: none; }
 .services-group:nth-child(1) summary { margin: 0; padding: 0; background: none; text-align: left; color: var(--negative); font-size: 15px; line-height: 24px; }
 .services-group:nth-child(1) summary > div { display: none; }
-[data-name="Films"] summary::after { content: "! Radarr is not answering, so films are not listed. Running downloads go on."; }
-[data-name="Shows"] summary::after { content: "! Sonarr is not answering, so shows are not listed. Running downloads go on."; }
+[data-name="Requests"] summary::after { content: "! This list isn't available right now. Running downloads go on."; }
 [data-name="Speed"]:has(details) { position: static; }
 [data-name="Speed"] summary::after { content: "! qBittorrent is not answering"; }
 

@@ -5,6 +5,7 @@
   setup.py connect   after the start: set the logins and connect the apps through their own APIs
   setup.py check     test everything; prints PASS or FAIL lines and changes nothing
   setup.py add LINK  hand a film from archive.org to Radarr; add-film.sh runs this
+  setup.py own-logins   only before going back to 1.0.1 (see docs/MAINTENANCE.md): Bazarr and qBittorrent ask people themselves again
 Both prepare and connect are safe to run again. What .env says wins over a change made in an app's own screen.
 """
 import base64, hashlib, http.client, http.cookiejar, json, os, re, secrets, shutil, socket, ssl, subprocess, sys, time, unicodedata
@@ -21,12 +22,14 @@ PORTS = {"home": 3000, "seerr": 5055, **{a: p for a, (p, _) in ARRS.items()}, "b
 FOLDER = {"radarr": "/data/Movies", "sonarr": "/data/TV"}
 KEEP_FREE = 20_000   # MB on the media disk; below that nothing is imported
 PROFILES = {"Normal": 1080, "4K": 2160}   # name and best height; the first is the default in Seerr
+SIZES = {720: (15, 45), 1080: (25, 60), 2160: (60, 150)}   # smallest and best copy in MB per minute; smaller ones look blurred. The largest is in .env
+SCAN, SCAN_1_0 = "0 */5 * * * *", "0 0 * * * *"   # how often Seerr looks for new films in Jellyfin; version 1.0 did it hourly
 STANDARD = {"Any", "SD", "HD-720p", "HD-1080p", "Ultra-HD", "HD - 720p/1080p"}   # the apps' own profiles, removed when unused
 NEVER = {"WORKPRINT", "CAM", "TELESYNC", "TELECINE", "REGIONAL", "DVDSCR", "BR-DISK", "Raw-HD"}   # cinema copies, raw discs
 SUBTITLE_SOURCES = ["subtitlecat", "subvault", "tvsubtitles"]   # they need no account
 ARCHIVE = "Internet Archive"
 VIDEO = (".mp4", ".mkv", ".avi", ".m4v", ".mpg", ".mpeg", ".ogv", ".webm", ".mov")
-OUR_NAME = "request-to-watch/1.0 (+https://github.com/shashankdombe/request-to-watch)"   # what archive.org sees from add-film.sh
+OUR_NAME = "request-to-watch/1.1 (+https://github.com/shashankdombe/request-to-watch)"   # what archive.org sees from add-film.sh
 
 
 def stop(text: str):
@@ -108,6 +111,8 @@ def complete_env(e: dict) -> dict:
     """Add what the person doesn't choose: password, keys, and values that follow from the rest."""
     made = {"ADMIN_PASSWORD": secrets.token_urlsafe(18), "HOMEPAGE_AUTH_SECRET": secrets.token_hex(32),
             **{f"{a}_API_KEY": secrets.token_hex(16) for a in ("RADARR", "SONARR", "PROWLARR", "BAZARR")}}
+    seerr = ROOT / "config/seerr/settings.json"   # with version 1.0, Seerr made its own key; that one stays
+    made["SEERR_API_KEY"] = json.loads(seerr.read_text())["main"]["apiKey"] if seerr.exists() else secrets.token_hex(16)
     made = {k: e.get(k) or v for k, v in made.items()}   # never replaces a value that is in use
     bundled, https = e["JELLYFIN"] == "bundled", bool(e.get("TLS_CERT"))
     link = f"{'https' if https else 'http'}://{e['ADDRESS']}:{e['PORT_JELLYFIN']}" if bundled else e["JELLYFIN"]
@@ -170,6 +175,9 @@ def test_media(e: dict, task: str = "test") -> str:
 
 def prepare() -> None:
     e = checked_env()
+    version = docker("version", "--format", "{{.Server.Version}}")
+    if int(re.match(r"\d*", version)[0] or 0) < 28:   # since 28, Docker itself keeps other machines from the apps behind Caddy
+        stop(f"Docker 28 or newer is needed, and this is {version}: with an older one, other devices could get past the sign-in. Update Docker first; nothing was changed")
     check_ports(e)
     uid, gid, media = int(e["PUID"]), int(e["PGID"]), Path(e["MEDIA"])
     if media.exists() and not media.is_dir():
@@ -320,32 +328,7 @@ def wait_up(app: str, path: str = "/") -> None:
     stop(f"{app} doesn't answer after 3 minutes. See: sudo docker compose logs --tail 50 {app}")
 
 
-LOGIN = {   # app: (where the form goes, a page that needs the login)
-    **{a: ("/login", "/") for a in ARRS},
-    "bazarr": ("/api/system/account?action=login", "/bazarr.log"),
-    "qbittorrent": ("/api/v2/auth/login", "/api/v2/app/version"),
-}
-
-
-def login(base: str, app: str, password: str) -> bool:
-    """Log in like a browser, then see whether a protected page opens."""
-    path, page = LOGIN[app]
-    opener = browser()
-    call(base + path, urllib.parse.urlencode({"username": USER, "password": password}).encode(), {"Referer": base}, opener=opener)
-    status, final, _ = call(base + page, opener=opener)
-    return status == 200 and "login" not in final.lower()
-
-
 # ---------------------------------------------------------------- connect
-
-def set_login(app: str) -> None:
-    wait_up(app, "/ping")
-    if not login(url(app), app, E["ADMIN_PASSWORD"]):
-        host = api(app, "config/host")
-        host.update(username=USER, password=E["ADMIN_PASSWORD"], passwordConfirmation=E["ADMIN_PASSWORD"],
-                    authenticationMethod="forms", authenticationRequired="enabled")
-        api(app, f"config/host/{host['id']}", host, "PUT")
-
 
 def provider(app: str, kind: str, implementation: str, name: str, values: dict, **top) -> None:
     """Create or update a download client, application or search source from the app's own template. Saving runs the app's own test."""
@@ -366,7 +349,8 @@ def qbittorrent():
     def post(path, **fields):
         status, _, text = call(f"{base}/api/v2/{path}", urllib.parse.urlencode(fields).encode(), {"Referer": base}, opener=opener)
         if path == "auth/login" and status >= 300:
-            stop("qBittorrent refuses the password of .env. See docs/MAINTENANCE.md, \"Change the password\"")
+            stop("qBittorrent refuses the password of .env. If you changed ADMIN_PASSWORD: put the old one back, run ./install.sh, then change it again. "
+                 "Otherwise: sudo docker compose restart qbittorrent, then ./install.sh")
         if status >= 300 and status != 409:   # 409: the category exists
             stop(f"qbittorrent {path}: HTTP {status}")
         return text
@@ -375,37 +359,46 @@ def qbittorrent():
     return post
 
 
+def apps_network() -> str:
+    return ",".join(docker("network", "inspect", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}", f"{PROJECT}_apps").split())
+
+
 def connect_qbittorrent() -> None:
     wait_up("qbittorrent")
     post = qbittorrent()
     limit = int(E["UPLOAD_LIMIT"]) * 1024
     post("app/setPreferences", json=json.dumps({
-        "save_path": "/data/_downloads", "queueing_enabled": True, "max_active_downloads": 2,
+        "save_path": "/data/_downloads", "queueing_enabled": True, "max_active_downloads": 5, "max_active_torrents": 8,   # 8 in all: 5 and the 3 uploads
         "dont_count_slow_torrents": True,   # a download without sharers doesn't hold up the others
         "disk_io_type": 4,   # PreadPwrite, see prepare(); a change counts from the next start of qBittorrent
         "up_limit": limit, "alt_up_limit": limit,
         "max_ratio_enabled": True, "max_ratio": 0, "max_seeding_time_enabled": True, "max_seeding_time": 0,
         "max_ratio_act": 0,   # stop sharing once finished; Radarr and Sonarr then remove the download after its import
-        "upnp": False}))
+        "upnp": False,
+        # people sign in on Homepage, and only Caddy, the other apps and this machine itself can reach qBittorrent. Its password stays for Radarr, Sonarr and Homepage
+        "web_ui_password": E["ADMIN_PASSWORD"], "bypass_auth_subnet_whitelist_enabled": True, "bypass_auth_subnet_whitelist": apps_network()}))
     for category in FOLDER:
         post("torrents/createCategory", category=category, savePath="")
     print("qBittorrent is ready")
 
 
 def quality_profile(app: str, name: str) -> int:
-    """The best height first, then lower ones and unknown; upgrades stop at the first copy of the best height."""
-    def height(item):
-        return max(q["quality"]["resolution"] for q in item["items"] or [item])
+    """The best height first, then lower ones; SD and unknown last, because free films are often only there like that. Per height all good copies
+    (web, Blu-ray) share one rank, so the one that most people share wins, then the one nearest to the best size. TV recordings rank just below.
+    Upgrades stop at the first good copy of the best height."""
     best = PROFILES[name]
     current = next((p for p in api(app, "qualityprofile") if p["name"] == name), None)
     profile = current or api(app, "qualityprofile/schema")
-    for item in profile["items"]:
-        item["allowed"] = (item.get("name") or item["quality"]["name"]) not in NEVER and height(item) <= best
-        for quality in item["items"]:
-            quality["allowed"] = item["allowed"]
-    profile["items"].sort(key=lambda i: (i["allowed"], height(i)))   # last is best; a stable sort keeps the app's own order
-    first_best = next(i for i in profile["items"] if i["allowed"] and height(i) == best)
-    profile.update(name=name, upgradeAllowed=True, cutoff=first_best.get("id") or first_best["quality"]["id"])
+    every = [q["quality"] for item in profile["items"] for q in item["items"] or [item]]
+    one = lambda q, allowed: {"quality": q, "items": [], "allowed": allowed}
+    never = [one(q, False) for q in every if q["name"] in NEVER]
+    ranks = [one(q, True) for q in sorted(every, key=lambda q: q["resolution"]) if q["resolution"] not in SIZES and q["name"] not in NEVER]
+    for height in SIZES:
+        same = [q for q in every if q["resolution"] == height and q["name"] not in NEVER]
+        ranks += [one(q, height <= best) for q in same if q["name"].startswith("HDTV")]
+        ranks.append({"id": 1000 + height, "name": f"{height}p", "allowed": height <= best,
+                      "items": [one(q, height <= best) for q in same if not q["name"].startswith("HDTV")]})
+    profile.update(name=name, upgradeAllowed=True, cutoff=1000 + best, items=never + ranks)   # last is best
     return api(app, f"qualityprofile/{current['id']}" if current else "qualityprofile", profile, "PUT" if current else "POST")["id"]
 
 
@@ -422,9 +415,9 @@ def connect_arr(app: str) -> int:
         api(app, "rootfolder", {"path": FOLDER[app]})
     sizes = api(app, "qualitydefinition")
     for size in sizes:
-        size["maxSize"] = int(E["MAX_MB_PER_MINUTE_4K" if size["quality"]["resolution"] == 2160 else "MAX_MB_PER_MINUTE"])
-        size["preferredSize"] = min(size.get("preferredSize") or size["maxSize"], size["maxSize"])
-        size["minSize"] = min(size.get("minSize") or 0, size["preferredSize"])
+        low, best = SIZES.get(size["quality"]["resolution"], (0, 95))
+        most = int(E["MAX_MB_PER_MINUTE_4K" if size["quality"]["resolution"] == 2160 else "MAX_MB_PER_MINUTE"])
+        size.update(minSize=min(low, most // 2), preferredSize=min(best, most), maxSize=most)
     api(app, "qualitydefinition/update", sizes, "PUT")
     profiles = {name: quality_profile(app, name) for name in PROFILES}
     # the standard profiles only invite a wrong choice in Seerr, and some of them accept cinema copies
@@ -448,6 +441,19 @@ def bazarr(path: str):
     return ask(url("bazarr") + path, headers={"X-API-KEY": E["BAZARR_API_KEY"]})
 
 
+def set_bazarr(fields: list) -> None:
+    status, _, body = call(url("bazarr") + "/api/system/settings", urllib.parse.urlencode(fields).encode(), {"X-API-KEY": E["BAZARR_API_KEY"]})
+    if status >= 300:
+        stop(f"Bazarr's settings: HTTP {status} {body[:200]}")
+
+
+def own_logins() -> None:
+    """Version 1.0.1 doesn't switch these on again by itself, and its Caddy asks nobody."""
+    qbittorrent()("app/setPreferences", json=json.dumps({"bypass_auth_subnet_whitelist_enabled": False}))
+    set_bazarr([("settings-auth-type", "form"), ("settings-auth-username", USER), ("settings-auth-password", E["ADMIN_PASSWORD"])])
+    print("Bazarr and qBittorrent ask for the password themselves again. Go on with the next step in docs/MAINTENANCE.md")
+
+
 def connect_bazarr() -> None:
     wait_up("bazarr")
     languages = E["SUBTITLES"].split(",")
@@ -466,12 +472,10 @@ def connect_bazarr() -> None:
     fields += [(f"settings-general-{k}", v) for k, v in {
         "use_radarr": "true", "use_sonarr": "true", "use_embedded_subs": "true", "serie_default_enabled": "true",
         "serie_default_profile": "1", "movie_default_enabled": "true", "movie_default_profile": "1"}.items()]
-    fields += [("settings-analytics-enabled", "false")]
+    fields += [("settings-analytics-enabled", "false"), ("settings-auth-type", "None")]   # people sign in on Homepage
     for app in FOLDER:
         fields += [(f"settings-{app}-ip", app), (f"settings-{app}-port", PORTS[app]), (f"settings-{app}-apikey", E[f"{app.upper()}_API_KEY"])]
-    status, _, body = call(url("bazarr") + "/api/system/settings", urllib.parse.urlencode(fields).encode(), {"X-API-KEY": E["BAZARR_API_KEY"]})
-    if status >= 300:
-        stop(f"Bazarr's settings: HTTP {status} {body[:200]}")
+    set_bazarr(fields)
     print("Bazarr is ready")
 
 
@@ -535,6 +539,8 @@ def connect_seerr(profiles: dict) -> None:
     data = json.loads((ROOT / "config/seerr/settings.json").read_text())
 
     def links(data):   # where Seerr's own links lead; they follow a new address in .env
+        if data["jobs"]["jellyfin-recently-added-scan"]["schedule"] == SCAN_1_0:
+            data["jobs"]["jellyfin-recently-added-scan"]["schedule"] = SCAN
         data["jellyfin"]["externalHostname"] = E["JELLYFIN_LINK"]
         for app in FOLDER:
             data[app][0]["externalUrl"] = outside(app)
@@ -548,7 +554,7 @@ def connect_seerr(profiles: dict) -> None:
             server.update({"minimumAvailability": "released"} if app == "radarr" else
                           {"seriesType": "standard", "animeSeriesType": "standard", "enableSeasonFolders": True, "monitorNewItems": "all"})
             data[app] = [server]
-        data["jobs"]["jellyfin-recently-added-scan"]["schedule"] = "0 0 * * * *"   # hourly; every 5 minutes can overload a large Jellyfin
+        data["jobs"]["jellyfin-recently-added-scan"]["schedule"] = SCAN
         data["main"]["newPlexLogin"] = False   # only the first person gets in; that person lets others in
         links(data)
 
@@ -612,7 +618,7 @@ def connect_archive() -> bool:
 def connect() -> None:
     with ThreadPoolExecutor() as pool:
         bundled = pool.submit(connect_jellyfin) if E["JELLYFIN"] == "bundled" else None
-        list(pool.map(set_login, ARRS))
+        list(pool.map(lambda app: wait_up(app, "/ping"), ARRS))
         connect_qbittorrent()
         profiles = dict(zip(FOLDER, pool.map(connect_arr, FOLDER)))
         connect_prowlarr()
@@ -628,7 +634,7 @@ def connect() -> None:
         time.sleep(3)
     else:
         stop(f"after 3 minutes: {check_containers()[1]}. See: sudo docker compose logs --tail 50")
-    print(f"\nDone. Open {outside('home')}\nThe user is {USER}; the password is in .env. To see it: grep ADMIN_PASSWORD .env")
+    print(f"\nDone. Open {outside('home')}\nThe password is in .env. To see it: grep ADMIN_PASSWORD .env")
 
 
 # ---------------------------------------------------------------- check
@@ -645,7 +651,7 @@ def own_test(app: str, kind: str, name: str):
 
 def check_containers():
     rows = [json.loads(line) for line in docker("compose", "ps", "-a", "--format", "{{json .}}").splitlines()]
-    want = 9 if E["JELLYFIN"] == "bundled" else 8
+    want = 10 if E["JELLYFIN"] == "bundled" else 9
     bad = [r["Service"] for r in rows if r["Health"] != "healthy"]
     return len(rows) == want and not bad, f"{len(rows)} of {want} there" + (f", not healthy: {', '.join(bad)}" if bad else "")
 
@@ -663,26 +669,56 @@ def door(target: str):
     return status, final
 
 
-def check_login(app: str):
-    base = outside(app)
-    closed = f"/api/{ARRS[app][1]}/system/status" if app in ARRS else LOGIN[app][1]
-    status, final = door(base + closed)
-    if status not in (401, 403) and "login" not in final:
-        return False, "opens without a login"
-    if login(base, app, "wrong-" + secrets.token_hex(4)):
-        return False, "takes a wrong password"
-    return login(base, app, E["ADMIN_PASSWORD"]), "refuses a wrong password, takes the right one"
+def sign_in(password: str):
+    """The one sign-in, on Homepage, like a browser. Returns the browser, signed in if the password is right."""
+    base, me = outside("home"), browser()
+    door(base + "/api/auth/csrf")
+    token = json.loads(call(base + "/api/auth/csrf", opener=me)[2])["csrfToken"]
+    call(base + "/api/auth/callback/credentials", urllib.parse.urlencode({"csrfToken": token, "password": password}).encode(), opener=me)
+    return me
 
 
 def check_home():
-    base, me = outside("home"), browser()
-    status, final = door(base + "/api/services")
-    if status == 200 and "signin" not in final:
-        return False, "shows its data without a login"
-    token = json.loads(call(base + "/api/auth/csrf", opener=me)[2])["csrfToken"]
-    call(base + "/api/auth/callback/credentials", urllib.parse.urlencode({"csrfToken": token, "password": E["ADMIN_PASSWORD"]}).encode(), opener=me)
-    status, final, _ = call(base + "/api/services", opener=me)
-    return status == 200 and "signin" not in final, "closed without a login, opens with the password"
+    page = outside("home") + "/api/services"
+    opens = lambda me: (seen := call(page, opener=me))[0] == 200 and "signin" not in seen[1]
+    door(page)
+    if opens(browser()):
+        return False, "shows its data without a sign-in"
+    if opens(sign_in("wrong-" + secrets.token_hex(4))):
+        return False, "takes a wrong password"
+    return opens(sign_in(E["ADMIN_PASSWORD"])), "refuses a wrong password, takes the right one"
+
+
+BEHIND = {**{a: "/initialize.json" for a in ARRS}, "bazarr": "/bazarr.log", "qbittorrent": "/api/v2/app/version"}   # data that only a signed-in person may see
+
+
+def check_behind(app: str):
+    """Shut without Homepage's sign-in and with an invented one, open after the real one."""
+    page = outside(app) + BEHIND[app]
+    cookie = ("__Secure-" if E["SCHEME"] == "https" else "") + "next-auth.session-token=eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..aaaa.bbbb.cccc"
+    for headers in ({}, {"Cookie": cookie}):
+        status = call(page, headers=headers)[0]
+        if status >= 500:
+            return False, f"shut for everybody, because Homepage doesn't answer (HTTP {status})"
+        if status != 401:
+            return False, f"opens without a sign-in on Homepage (HTTP {status})"
+    status = call(page, opener=sign_in(E["ADMIN_PASSWORD"]))[0]
+    if status >= 500:
+        return False, f"the app doesn't answer (HTTP {status})"
+    return status == 200, "shut without the sign-in on Homepage, open after it"
+
+
+def check_list():
+    me = sign_in(E["ADMIN_PASSWORD"])
+    for again in (True, True, False):   # just after a start, an app may take longer than the list waits
+        status, _, text = call(outside("home") + "/api/services/proxy?group=Your%20requests&service=Requests&index=0", opener=me)
+        rows = json.loads(text).get("rows") if status == 200 else None
+        trouble = [r["name"] for r in rows or [] if r["status"].startswith("! Not answering")]
+        if rows and not trouble:
+            return True, "is on the start page"
+        if again:
+            time.sleep(12)
+    return False, f"no answer from {', '.join(trouble)}" if trouble else "is not there"
 
 
 def check_seerr():
@@ -732,7 +768,8 @@ def check() -> int:
         "all apps are up": check_containers,
         "media folder": check_media,
         "Homepage": check_home,
-        **{f"{a} login": (lambda a=a: check_login(a)) for a in LOGIN},
+        '"Your requests"': check_list,
+        **{f"{a} page": (lambda a=a: check_behind(a)) for a in BEHIND},
         "Seerr": check_seerr,
         "Jellyfin": check_jellyfin,
         "Radarr to qBittorrent": lambda: own_test("radarr", "downloadclient", "qBittorrent"),
@@ -838,7 +875,7 @@ def add_film(link: str = "", anyway: str = "") -> None:
 
 
 if __name__ == "__main__":
-    task = {"prepare": prepare, "connect": connect, "check": check, "add": add_film}[sys.argv[1]]
+    task = {"prepare": prepare, "connect": connect, "check": check, "add": add_film, "own-logins": own_logins}[sys.argv[1]]
     if task is not prepare:
         E.update(read_env())
         if "ADMIN_PASSWORD" not in E:

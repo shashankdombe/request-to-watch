@@ -1,9 +1,7 @@
-# {{HOMEPAGE_VAR_...}} is filled in by compose.yaml. custom.css and custom.js know the names Films, Shows and Speed.
-- Downloading now:
-    - Films:
-        widget: { type: radarr, url: "http://radarr:7878", key: "{{HOMEPAGE_VAR_RADARR_KEY}}", enableQueue: true }
-    - Shows:
-        widget: { type: sonarr, url: "http://sonarr:8989", key: "{{HOMEPAGE_VAR_SONARR_KEY}}", enableQueue: true }
+# {{HOMEPAGE_VAR_...}} is filled in by compose.yaml. custom.css and custom.js know the names Requests and Speed.
+- Your requests:
+    - Requests:
+        widget: { type: customapi, url: "http://requests:8000/", refreshInterval: 15000, display: dynamic-list, mappings: { items: rows, name: name, label: status, target: "{link}" } }
     - Speed:
         widget: { type: qbittorrent, url: "http://qbittorrent:8080", username: admin, password: "{{HOMEPAGE_VAR_PASSWORD}}", fields: ["download"] }
 - Films and shows:

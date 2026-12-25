@@ -1,5 +1,5 @@
 # Every image is pinned to an exact version, so nothing updates by itself. All of them run on amd64 and arm64.
-# People reach the apps only through Caddy. Values in ${...} come from .env. A bundled Jellyfin is in compose.jellyfin.yaml.
+# People reach the apps only through Caddy, and most apps ask for no sign-in of their own: never give one of them "ports:". Values in ${...} come from .env. A bundled Jellyfin is in compose.jellyfin.yaml.
 name: request-to-watch
 
 x-app: &app
@@ -29,7 +29,7 @@ services:
     init: true
     user: "${PUID:?}:${PGID:?}"
     mem_limit: 768m
-    environment: { TZ: "${TZ:?}" }
+    environment: { TZ: "${TZ:?}", API_KEY: "${SEERR_API_KEY:?}" }
     volumes: ["./config/seerr:/app/config"]
     cap_drop: [ALL]
     healthcheck: { <<: *health, test: "wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1" }
@@ -41,7 +41,7 @@ services:
     environment:
       <<: *user
       RADARR__AUTH__APIKEY: ${RADARR_API_KEY:?}
-      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__METHOD: External   # Caddy asks for Homepage's sign-in
       RADARR__AUTH__REQUIRED: Enabled
       RADARR__LOG__ANALYTICSENABLED: "false"
     volumes: ["./config/radarr:/config", *media]
@@ -54,7 +54,7 @@ services:
     environment:
       <<: *user
       SONARR__AUTH__APIKEY: ${SONARR_API_KEY:?}
-      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__METHOD: External   # Caddy asks for Homepage's sign-in
       SONARR__AUTH__REQUIRED: Enabled
       SONARR__LOG__ANALYTICSENABLED: "false"
     volumes: ["./config/sonarr:/config", *media]
@@ -67,7 +67,7 @@ services:
     environment:
       <<: *user
       PROWLARR__AUTH__APIKEY: ${PROWLARR_API_KEY:?}
-      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__METHOD: External   # Caddy asks for Homepage's sign-in
       PROWLARR__AUTH__REQUIRED: Enabled
       PROWLARR__LOG__ANALYTICSENABLED: "false"
     volumes: ["./config/prowlarr:/config"]
@@ -75,7 +75,7 @@ services:
 
   bazarr:
     <<: *app
-    image: lscr.io/linuxserver/bazarr:v1.6.3-ls377@sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb
+    image: &python lscr.io/linuxserver/bazarr:v1.6.3-ls377@sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb
     mem_limit: 512m
     environment: { <<: *user }
     volumes: ["./config/bazarr:/config", *media]
@@ -116,11 +116,34 @@ services:
     volumes: ["./config/homepage:/app/config", "./homepage/icons:/app/public/icons:ro"]
     # the image has its own health check
 
+  # The list "Your requests" on the start page: our own small script, run by the Python that is in Bazarr's image. It only reads
+  requests:
+    <<: *app
+    image: *python
+    init: true
+    entrypoint: ["python3", "-B", "/app/status.py"]
+    user: "${PUID:?}:${PGID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 64m
+    environment:
+      TZ: ${TZ:?}
+      SEERR_API_KEY: ${SEERR_API_KEY:?}
+      RADARR_API_KEY: ${RADARR_API_KEY:?}
+      SONARR_API_KEY: ${SONARR_API_KEY:?}
+      PROWLARR_API_KEY: ${PROWLARR_API_KEY:?}
+      HOME_LINK: ${SCHEME:?}://${ADDRESS:?}:${PORT_HOME:?}
+      SEERR_LINK: ${SCHEME:?}://${ADDRESS:?}:${PORT_SEERR:?}
+      RADARR_LINK: ${SCHEME:?}://${ADDRESS:?}:${PORT_RADARR:?}
+      SONARR_LINK: ${SCHEME:?}://${ADDRESS:?}:${PORT_SONARR:?}
+    volumes: ["./requests:/app:ro"]
+    healthcheck: { <<: *health, start_period: 10s, test: "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 8000), 3)\"" }
+
   caddy:
     <<: *app
     image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     mem_limit: 128m
-    environment: { TZ: "${TZ:?}", SCHEME: "${SCHEME:?}", TLS: "${TLS-}", COOKIE: "${COOKIE-}" }
+    environment: { TZ: "${TZ:?}", SCHEME: "${SCHEME:?}", HOME_HOST: "${ADDRESS:?}:${PORT_HOME:?}", TLS: "${TLS-}", COOKIE: "${COOKIE-}" }
     ports:
       - "${PORT_HOME:?}:3000"
       - "${PORT_SEERR:?}:5055"

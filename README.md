@@ -3,9 +3,9 @@
 Ask for a film on your phone. It is searched, downloaded, given subtitles, and appears in Jellyfin.
 
 This is an installer for eight well-known open-source apps on one Linux machine. It starts them with Docker, connects them to each other, and gives
-them one password. It is small enough to read: two Compose files, one Python file, a few short scripts.
+them one password and one sign-in. It is small enough to read: two Compose files, two Python files, a few short scripts.
 
-<img src="docs/images/start-page.png" width="300" alt="The start page on a phone: a film at 47 percent, and the buttons Request a film and Watch"> <img src="docs/images/request.png" width="300" alt="Asking for a film in Seerr, with the quality Normal chosen">
+<img src="docs/images/start-page.png" width="300" alt="The start page on a phone: five requests with their state, two of them downloading, and the buttons Request a film and Watch"> <img src="docs/images/request.png" width="300" alt="Asking for a film in Seerr, with the quality Normal chosen">
 
 **In short:** free, for one Linux machine at home. About 5 minutes to install, plus Docker if you don't have it. You need to be able to use a terminal, or [let an AI do it with you](#let-an-ai-install-it-for-you).
 
@@ -18,7 +18,7 @@ at the licence on the film's page. Further sources are your own choice and your 
 
 ## What you need
 - A 64-bit Linux machine that stays on, with 4 GB of memory, 10 GB of disk for the apps, and space for films. A user who may use `sudo`.
-- Docker with Compose v2, Python 3.9 or newer, and git. On Ubuntu: `sudo apt update && sudo apt install -y docker.io docker-compose-v2 python3 git`.
+- Docker 28 or newer with Compose v2, Python 3.9 or newer, and git. On Ubuntu: `sudo apt update && sudo apt install -y docker.io docker-compose-v2 python3 git`.
   On other systems: [Docker's own guide](https://docs.docker.com/engine/install/).
 
 Tested on Ubuntu 26.04 with Docker 29 and Compose 2.40, on an Intel/AMD machine. All images also exist for arm64 (Raspberry Pi 4 and 5), but that is not tested.
@@ -40,7 +40,8 @@ is no fault: the servers with the apps sometimes refuse a moment of many downloa
 ```bash
 grep ADMIN_PASSWORD .env
 ```
-The start page asks only for the password; everywhere else the user name is `admin`. Then test everything; no line may say FAIL:
+The start page asks for this password, and that one sign-in opens Radarr, Sonarr, Prowlarr, Bazarr and qBittorrent too. A device stays signed in for 30 days after its last visit. Seerr and Jellyfin ask once
+more, because there everybody can have an own account; yours is `admin` with the same password. Then test everything; no line may say FAIL:
 ```bash
 ./check.sh
 ```
@@ -57,7 +58,7 @@ Before anything else, read these files of the project completely: README.md, AGE
 Follow them. If they and this text disagree, the files are right. Don't invent commands or settings that they don't have.
 
 1. LOOK FIRST, change nothing. Find out and tell me in a short table: the Linux version, 64-bit or not, memory, free disk space, whether git, Python 3.9 or
-   newer, Docker and Docker Compose v2 are there and running, and whether one of the ports in .env.example is in use. Say clearly if something is missing
+   newer, Docker 28 or newer and Docker Compose v2 are there and running, and whether one of the ports in .env.example is in use. Say clearly if something is missing
    or not tested by the project.
 2. ASK ME, all in one message, with your suggestion for each:
    - Which folder for the films? It needs a lot of space and must not be inside the project's folder.
@@ -78,7 +79,7 @@ Follow them. If they and this text disagree, the files are right. Don't invent c
 Rules, all the time:
 - Never show, repeat, store or send a password or key. After ./install.sh has run, .env holds them: don't print that file. To change a setting there, change only
   its line. Give me the command to see the password; I run it.
-- Never open a port on my router, never remove a login, and don't switch off a firewall.
+- Never open a port on my router, and don't switch off a firewall. Never weaken the sign-in: the apps stay reachable only through Caddy, and Caddy asks Homepage.
 - Don't delete anything of mine. Ask before every step that can't be undone.
 - The project sets up one search source, Internet Archive. Don't add others.
 - If you are not sure, say so and ask.
@@ -102,7 +103,7 @@ Big Buck Bunny is a short animated film that its makers, the Blender Foundation,
    ./add-film.sh https://archive.org/details/BigBuckBunnyFULLHD60FPS
    ```
 4. Watch it arrive on the start page. It takes from two minutes to half an hour, as the Archive's speed varies a lot. About a minute after that
-   it is in Jellyfin: choose **Watch**, and sign in with the same name and password. Seerr itself notices it within the hour.
+   it is in Jellyfin: choose **Watch**, and sign in with the same name and password. Up to five minutes later the start page says "Ready to watch".
 
 For any other film: request it in Seerr, wait a few minutes, and if nothing starts, look for it on [archive.org](https://archive.org/details/movies) and give the address of its page to
 `./add-film.sh`. It works for films, not for shows.
@@ -119,7 +120,11 @@ flowchart LR
   folder --> Jellyfin
   Jellyfin -->|watch| you
 ```
-**Homepage** is the start page, and **Caddy** is the door through which you reach all of them.
+**Homepage** is the start page, and **Caddy** is the door through which you reach all of them. Before it opens Radarr, Sonarr, Prowlarr, Bazarr or qBittorrent, it asks Homepage whether you are signed in.
+
+**Your requests** on the start page shows the last five, everything that is downloading, and where each one stands: searching, found, how many percent, ready to watch. A line with "!" needs you. "! Not found" means that
+no search source has it: wait, or look for it on archive.org and use `./add-film.sh`. "! Stuck at 43 %, nobody shares it now" means that the download waits for somebody who has the file. Tap a line to get to the film. For a show it also says which seasons are ready while another one
+isn't broadcast yet. More is in [docs/MAINTENANCE.md](docs/MAINTENANCE.md#something-is-wrong).
 
 | Address | App | You need it |
 |---|---|---|
@@ -131,7 +136,9 @@ flowchart LR
 | `:9696` `:6767` | Prowlarr, Bazarr | rarely |
 
 What the installer decides for you:
-- **Two qualities.** "Normal" is up to 1080p and the default, "4K" is up to 2160p. Both have a size limit. Files named as filmed in a cinema are not taken.
+- **Two qualities.** "Normal" is up to 1080p and the default, "4K" is up to 2160p. The best height wins, and then the copy that most people share. Lower quality is taken only if there is nothing better.
+- **Neither blurred nor huge.** A two-hour film in 1080p is taken from 3 to 12 GB, in 720p from 1.8 to 12 GB, in 4K from 7 to 30 GB. The largest sizes are yours to change: `MAX_MB_PER_MINUTE` in `.env`. Files named as filmed in a cinema are not taken.
+- **Five downloads at once.** The others wait their turn. A very slow one doesn't count.
 - **Sharing stops when a download is finished**, and uploads are limited to 50 KB/s until then.
 - **30 days to change your mind:** what you delete in Radarr or Sonarr waits in `_downloads/_deleted` in your media folder.
 - **20 GB of your disk stay free:** below that, no film is downloaded or filed any more.
@@ -149,6 +156,15 @@ Write its address in `.env` before you install, for example `JELLYFIN=http://192
 1. In Jellyfin, add `Movies` and `TV` from your media folder as libraries, if it doesn't have them.
 2. Do this right after the installation, because until then anybody in your network can take Seerr over. Open Seerr from the start page: **Configure Jellyfin**, type the address without `http://` and without
    the port, which has its own box; tick **Use SSL** if yours starts with `https`. Then an e-mail address of your choice, and the name and password of a Jellyfin administrator, **Sign In**. Then **Sync Libraries**, tick them, **Continue**, **Finish Setup**. Radarr and Sonarr are filled in already.
+
+### Messages on your phone
+Seerr can send a message when a film is ready. It needs no other app, but on a phone it works **only with https** (next section). First allow it once, as `admin`:
+in Seerr, Settings → Notifications → Web Push → tick **Enable Agent** → **Save Changes**. Then on the iPhone, with iOS 16.4 or newer:
+1. In Safari open Seerr and sign in. Share → **Add to Home Screen** → **Add**.
+2. Open Seerr from the new icon, and sign in again if it asks.
+3. Your picture at the top right → Settings → Notifications → Web Push → **Enable web push** → **Allow**. On that page you also choose which messages you want, then **Save Changes**; **Request Available** is the one that says it is ready.
+
+These taps were checked in a browser, not on a real iPhone. Seerr has other ways too, such as e-mail, Telegram or ntfy: Settings → Notifications.
 
 ### Use it away from home, and https
 Don't open ports on your router for this. Use a private network between your own devices, for example [Tailscale](https://tailscale.com). It encrypts everything, so plain http is fine there.
@@ -168,7 +184,7 @@ Put that name into `ADDRESS` and the two files into `TLS_CERT` and `TLS_KEY`, th
 git pull
 ./install.sh
 ```
-Read [CHANGELOG.md](CHANGELOG.md) and make a [backup](docs/MAINTENANCE.md#back-up-the-settings) first. [docs/MAINTENANCE.md](docs/MAINTENANCE.md) also says how to update a single app, and what to do when something is wrong.
+Read [CHANGELOG.md](CHANGELOG.md) and make a [backup](docs/MAINTENANCE.md#back-up-the-settings) first. From every earlier version, your password, settings, requests and films stay as they are. [docs/MAINTENANCE.md](docs/MAINTENANCE.md) also says how to update a single app, and what to do when something is wrong.
 
 ## Remove
 ```bash
@@ -184,11 +200,12 @@ Neither touches your media folder. After the second one you can delete the folde
 | Windows or Mac? | Not directly. A virtual machine with Ubuntu works: we tested it in one on Windows (Hyper-V). On a Mac it is not tested. |
 | A Raspberry Pi or a NAS? | A Raspberry Pi 4 or 5 should work, but is not tested. For a NAS look at [Alternatives](#alternatives). |
 | Do I need to understand all the apps? | No. For every day there are two: Seerr to ask, Jellyfin to watch. The start page leads to both. |
-| Can my family use it? | Yes. Make an account for each in Jellyfin, then Seerr → Users → Import. |
+| Can my family use it? | Yes. Make an account for each in Jellyfin, then Seerr → Users → Import. Each signs in to Seerr and Jellyfin with that own account. Keep the `admin` password to yourself: it opens everything. |
+| Why do I sign in three times? | Once on the start page, which also opens the five apps behind it, once in Seerr, once in Jellyfin. The last two have an account for each person. A device then remembers all three. |
 | Does it work on the TV? | Yes, with the Jellyfin app. Give it the address that **Watch** on the start page opens, up to the port, for example `http://192.0.2.10:8096`. |
 | Does a film download again after I delete it? | Not if you delete it in Radarr, with its files. It then waits 30 days in `_downloads/_deleted`. |
 | Can I choose the quality? | Yes, as `admin`, in the request form: Normal (up to 1080p) or 4K. Others get Normal. The size limits are in `.env`. |
-| Can I request several films at once? | Yes. Two download at the same time, a few more if some are very slow. The others wait. |
+| Can I request several films at once? | Yes. Five download at the same time, a few more if some are very slow. The others wait. |
 | Why is a download slow? | Mostly because few people share that file. More in [docs/MAINTENANCE.md](docs/MAINTENANCE.md#something-is-wrong). |
 | Does it change my existing films? | Files that are already in `Movies` or `TV` are left alone. |
 | How do I get rid of it? | `./uninstall.sh`. Your films stay. |
@@ -197,6 +214,8 @@ Neither touches your media folder. After the second one you can delete the folde
 - **Internet Archive often doesn't answer Prowlarr.** Prowlarr says who it is when it asks, and on our test days the Archive let many of those requests wait without an answer. We don't
   disguise it. `./add-film.sh` asks under this project's own name, and only when you run it.
 - It has few recent films and shows. That is what a legal and free source looks like.
+- **The one sign-in is Homepage's.** If Homepage is down, the five apps behind it are shut, for you too; downloads, Seerr and Jellyfin go on. [What to do](docs/MAINTENANCE.md#the-start-page-is-down).
+- **Don't share this machine.** Everybody who has a login on the Linux machine itself, and some programs on it, can open those five apps without the password ([SECURITY.md](SECURITY.md)). Other people in your network can't.
 - Other people in your home need their own account: make one in Jellyfin, then Seerr → Users → Import. Everybody who knows the `admin` password can change everything.
 - No VPN, no Usenet, no music, no Plex.
 - Search in Seerr, posters, subtitles and the small pictures on the start page come from the internet, and those services see what is asked for. While you download, others who share the same file see your internet address.

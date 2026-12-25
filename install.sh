@@ -17,10 +17,13 @@ for i in 1 2 3 4 5; do   # a registry may refuse a moment of many downloads; wha
   [ "$i" -lt 5 ] || need "the apps could not be downloaded, see the line above. Run ./install.sh again later; it goes on where it stopped"
   echo "trying again in 20 seconds"; sleep 20
 done
-docker compose --progress quiet up -d --remove-orphans
+# Caddy first: after an update from 1.0 it must ask for the one sign-in before the apps stop asking for theirs
+docker compose --progress quiet up -d --no-deps caddy
 for i in 1 2 3 4 5 6 7 8 9 10; do   # takes over a new Caddyfile or certificate without a restart
   said=$(docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force </dev/null 2>&1) && break
   [ "$i" -lt 10 ] || need "Caddy refused its settings: $(tail -n 1 <<<"$said")"
   sleep 1
 done
+docker compose --progress quiet up -d --remove-orphans
+docker compose --progress quiet restart requests   # takes over a new version of its script
 python3 -B setup.py connect

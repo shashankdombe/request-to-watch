@@ -1,4 +1,4 @@
-# One port per app. SCHEME, TLS and COOKIE come from install.sh: https with your certificate, or plain http.
+# One port per app, and one sign-in: Homepage's. The {$...} come from .env: https with your certificate, or plain http.
 {
 	auto_https off
 }
@@ -13,26 +13,53 @@
 	}
 }
 
+# These apps ask for no sign-in of their own. Before every request to them, Caddy asks Homepage whether the visitor is signed in there:
+# /api/theme is a small page that Homepage gives only after a sign-in. Any answer but 2xx, or none, keeps the door shut.
+(signed_in) {
+	forward_auth homepage:3000 {
+		uri /api/theme
+		header_up -*
+		header_up Host {$HOME_HOST}
+		header_up Cookie {http.request.header.Cookie}
+		@no status 1xx 3xx 4xx 5xx
+		handle_response @no {
+			@page {
+				method GET
+				header Accept *text/html*
+			}
+			redir @page {$SCHEME}://{$HOME_HOST}/ 302
+			respond 401
+		}
+	}
+}
+
 {$SCHEME}://:3000 {
 	import app homepage:3000
 }
-{$SCHEME}://:5055 {
-	import app seerr:5055
-}
 {$SCHEME}://:7878 {
+	import signed_in
 	import app radarr:7878
 }
 {$SCHEME}://:8989 {
+	import signed_in
 	import app sonarr:8989
 }
 {$SCHEME}://:9696 {
+	import signed_in
 	import app prowlarr:9696
 }
 {$SCHEME}://:6767 {
+	import signed_in
 	import app bazarr:6767
 }
 {$SCHEME}://:8080 {
+	import signed_in
 	import app qbittorrent:8080
+}
+
+# Seerr and Jellyfin have an account for each person, so they keep their own sign-in
+{$SCHEME}://:5055 {
+	import app seerr:5055
 }
 {$SCHEME}://:8096 {
 	import app jellyfin:8096
