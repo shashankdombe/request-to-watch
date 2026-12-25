@@ -1,0 +1,123 @@
+/* The look of the start page. This file can be read without a login: keep addresses, names and keys out of it. */
+:root {
+  --background: #0e0f11; --foreground: #e7edf0; --card: #16181c; --muted: #1c1f24; --muted-foreground: #bcc7c6;
+  --border: #2a3338; --input: #3f4a4f; --selected: #20393b; --primary: #7cc9c2; --primary-foreground: #00201e; --primary-text: #8fd3cd; --up: #199e70;
+  --negative: #ffb4ab; --negative-soft: #5e1616; --radius: 12px;
+}
+/* "html" in front makes these win from Homepage's own rules */
+html:root, html body, html #__next { background: var(--background); }
+html:root, html body { color: var(--foreground); font-family: "Inter Variable", Inter, system-ui, sans-serif; letter-spacing: 0; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 2px; }
+
+/* page: one column, the same order on every screen */
+.container { max-width: 880px; }
+#information-widgets { display: none; }
+#layout-groups { margin: 0; gap: 24px; padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+.services-group { padding: 0; position: relative; min-width: 0; }
+.services-group > button { pointer-events: none; min-height: 28px; }
+.services-group > button svg { display: none; }
+.service-group-name { color: var(--muted-foreground); font-size: 15px; line-height: 28px; font-weight: 500; }
+.services-list { margin-top: 8px; gap: 8px; }
+.service { min-width: 0; }
+
+/* tiles */
+.service-card { height: 100%; margin: 0; padding: 0; border-radius: var(--radius); background: var(--card) !important; border: 1px solid var(--border); box-shadow: none; color: var(--foreground) !important; }
+.service-title { height: 100%; }
+.service-icon { width: 24px; margin-left: 12px; }
+.service-title-text { min-width: 0; min-height: 56px; }
+.service-name { min-width: 0; padding: 8px 28px 8px 10px; font-size: 15px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.service-tags { top: 50%; transform: translateY(-50%); pointer-events: none; }
+.site-monitor-status { padding: 0; margin-right: 12px; }
+.site-monitor-status > div { width: 8px; height: 8px; }
+.site-monitor-status > .bg-emerald-500 { background: var(--up); }
+@media (hover: hover) { .service-card:hover:has(a) { border-color: var(--input); } }
+
+/* a problem: other shape, other border and words, not only another colour */
+.service-card:has(.bg-rose-500) { border-color: var(--negative); }
+.service-card:has(.bg-rose-500) .service-name::after { content: "No answer"; display: block; color: var(--negative); font-weight: 400; }
+.site-monitor-status > .bg-rose-500 { width: 20px; height: 20px; background: var(--negative-soft); color: var(--negative); font: 700 15px/20px system-ui; }
+.site-monitor-status:has(> .bg-rose-500) { margin-right: 6px; }
+.site-monitor-status > .bg-rose-500::before { content: "!"; }
+
+/* 1. downloading now: a card with one row per film or episode */
+.services-group:nth-child(1) .services-list { display: block; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.services-group:nth-child(1) .service-card { border: 0; background: none !important; overflow: visible; }
+.services-group:nth-child(1) :is(.service-title, .service-container) { display: none; }
+.service-card > .h-5 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; height: auto; margin: 0; padding: 0; background: none; color: inherit; }
+.service:has(.h-5) ~ .service:has(.h-5), .service-card > .h-5 ~ .h-5 { margin-top: 20px; }
+.h-5::before { content: ""; grid-area: 2 / 1 / 3 / 3; height: 8px; border-radius: 9999px; background: var(--border); }
+.h-5 > :nth-child(1) { position: static; grid-area: 2 / 1 / 3 / 3; z-index: 1; height: 8px; min-width: 8px; margin: 0; border-radius: 9999px; background: var(--primary); transition: width 0.6s; }
+.h-5 > [style="width: 0%;"] { min-width: 0; }
+.h-5 > :nth-child(2) { grid-area: 1 / 1; height: auto; margin: 0; align-self: end; }
+.h-5 > :nth-child(2) > div { position: static; font-size: 18px; line-height: 28px; font-weight: 600; }
+.h-5::after { content: attr(data-percent); grid-area: 1 / 2; align-self: end; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.h-5 > :nth-child(3) { grid-area: 3 / 1 / 4 / 3; justify-content: flex-start; margin: 0; padding: 0; font-size: 0; }
+.h-5 > :nth-child(3)::after { content: attr(data-text); font-size: 15px; line-height: 20px; color: var(--foreground); }
+
+/* total speed, on the heading's line */
+[data-name="Speed"] { position: absolute; top: 0; right: 0; }
+[data-name="Speed"] .service-container { display: block !important; }
+[data-name="Speed"] .service-block { margin: 0; padding: 0; background: none; }
+[data-name="Speed"] .service-block-value { font-size: 15px; line-height: 28px; color: var(--muted-foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
+[data-name="Speed"] .service-block-label { display: none; }
+
+/* nothing to download, still loading, or an app that doesn't answer */
+.services-group:nth-child(1):not(:has(.h-5, details)) :is(button, [data-name="Speed"]) { display: none; }
+.services-group:nth-child(1):not(:has(.h-5, details)) .services-list { margin: 0; padding: 0; border: 0; background: none; }
+.services-group:nth-child(1):not(:has(.h-5, details)) .services-list::before { content: "Nothing is downloading"; font-size: 15px; line-height: 20px; color: var(--muted-foreground); }
+.services-group:nth-child(1):not(:has(.h-5, details)):has(:is([data-name="Films"], [data-name="Shows"]) .animate-pulse) .services-list::before { content: "Checking downloads"; }
+.services-group:nth-child(1) details { padding: 0; pointer-events: none; }
+.services-group:nth-child(1) details > :is(summary > div, div) { display: none; }
+.services-group:nth-child(1) summary { margin: 0; padding: 0; background: none; text-align: left; color: var(--negative); font-size: 15px; line-height: 24px; }
+.services-group:nth-child(1) summary > div { display: none; }
+[data-name="Films"] summary::after { content: "! Radarr is not answering, so films are not listed. Running downloads go on."; }
+[data-name="Shows"] summary::after { content: "! Sonarr is not answering, so shows are not listed. Running downloads go on."; }
+[data-name="Speed"]:has(details) { position: static; }
+[data-name="Speed"] summary::after { content: "! qBittorrent is not answering"; }
+
+/* 2. the two big buttons */
+.services-group:nth-child(2) .services-list { margin: 0; grid-template-columns: 1fr 1fr; }
+.services-group:nth-child(2) .service-title { flex-direction: column; }
+.services-group:nth-child(2) .service-icon { width: 32px; margin: 16px 0 0 10px; }
+.services-group:nth-child(2) .service-name { padding: 8px 16px 16px; font-size: 17px; line-height: 24px; font-weight: 600; }
+.services-group:nth-child(2) .service-description { font-size: 15px; line-height: 20px; font-weight: 400; color: inherit; }
+.services-group:nth-child(2) .service-tags { top: 16px; transform: none; }
+.services-group:nth-child(2) .service-card { background: var(--selected) !important; border-color: var(--selected); color: var(--primary-text) !important; }
+.services-group:nth-child(2) [data-name="Watch"] .service-icon { margin-left: 5px; }   /* the triangle has more air on its left */
+
+/* 3. small tiles; this group opens with a tap */
+.services-group:nth-child(3) .services-list { grid-template-columns: 1fr 1fr; }
+.services-group:nth-child(3) > button { pointer-events: auto; min-height: 44px; }
+.services-group:nth-child(3) > button svg { display: block; opacity: 1; width: 24px; height: 24px; margin-right: -6px; color: var(--muted-foreground); }
+.services-group:nth-child(3) > button[aria-expanded="false"] svg { rotate: 0deg; }
+.services-group:nth-child(3) > button[aria-expanded="true"] svg { rotate: 180deg; }
+.services-group:nth-child(3):has(> button[aria-expanded="false"]) .services-list { visibility: hidden; }
+.services-group:nth-child(3) > button[aria-expanded="false"] h2::after { content: attr(data-silent); margin-left: 12px; color: var(--negative); }
+
+#footer { padding: 16px 16px max(32px, env(safe-area-inset-bottom)); }
+#footer #style { justify-content: center; }
+#revalidate, #version { display: none; }
+#signout { margin: 0; }
+#signout button { min-width: 44px; min-height: 44px; padding: 0 16px; font-size: 15px; color: var(--muted-foreground); }
+#signout svg { display: none; }
+#signout .sr-only { position: static; width: auto; height: auto; margin: 0; clip: auto; clip-path: none; }
+
+@media (min-width: 768px) {
+  .services-group:nth-child(3) .services-list { grid-template-columns: repeat(5, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* sign-in page: a title, one field and one button */
+main { padding: 24px 16px; background: var(--background); }
+main > div { max-width: 400px; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
+main .grid { display: block; padding: 0; }
+main section:first-child > div > :not(h1) { display: none; }
+main h1 { margin: 0 0 24px; font-size: 30px; line-height: 38px; color: var(--foreground); }
+main h2 { display: none; }
+main section > .rounded-2xl { padding: 0; border: 0; background: none; box-shadow: none; }
+main .mt-6 { margin-top: 0; }
+main label { font-size: 15px; color: var(--muted-foreground); }
+main input { height: 48px; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-size: 17px; }
+main form button { height: 48px; padding: 0 16px; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); box-shadow: none; font-size: 17px; }
+main form button:hover { background: var(--primary-text); transform: none; }
+main .rounded-2xl > p { border: 0; border-radius: var(--radius); background: var(--negative-soft); color: var(--negative); font-size: 15px; }

@@ -1,0 +1,136 @@
+# Every image is pinned to an exact version, so nothing updates by itself. All of them run on amd64 and arm64.
+# People reach the apps only through Caddy. Values in ${...} come from .env. A bundled Jellyfin is in compose.jellyfin.yaml.
+name: request-to-watch
+
+x-app: &app
+  restart: unless-stopped
+  networks: [apps]
+  security_opt: ["no-new-privileges"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+x-user: &user
+  PUID: ${PUID:?}
+  PGID: ${PGID:?}
+  TZ: ${TZ:?}
+
+x-health: &health
+  start_period: 90s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
+# downloads and films in one mount, so that a finished film moves without being copied
+x-media: &media { type: bind, source: "${MEDIA:?}", target: /data, bind: { create_host_path: false } }
+
+services:
+  seerr:
+    <<: *app
+    image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+    init: true
+    user: "${PUID:?}:${PGID:?}"
+    mem_limit: 768m
+    environment: { TZ: "${TZ:?}" }
+    volumes: ["./config/seerr:/app/config"]
+    cap_drop: [ALL]
+    healthcheck: { <<: *health, test: "wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1" }
+
+  radarr:
+    <<: *app
+    image: lscr.io/linuxserver/radarr:7.1.2.11103-ls332@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d
+    mem_limit: 512m
+    environment:
+      <<: *user
+      RADARR__AUTH__APIKEY: ${RADARR_API_KEY:?}
+      RADARR__AUTH__METHOD: Forms
+      RADARR__AUTH__REQUIRED: Enabled
+      RADARR__LOG__ANALYTICSENABLED: "false"
+    volumes: ["./config/radarr:/config", *media]
+    healthcheck: { <<: *health, test: "curl -fsS http://localhost:7878/ping" }
+
+  sonarr:
+    <<: *app
+    image: lscr.io/linuxserver/sonarr:4.0.20.3014-ls10@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7
+    mem_limit: 512m
+    environment:
+      <<: *user
+      SONARR__AUTH__APIKEY: ${SONARR_API_KEY:?}
+      SONARR__AUTH__METHOD: Forms
+      SONARR__AUTH__REQUIRED: Enabled
+      SONARR__LOG__ANALYTICSENABLED: "false"
+    volumes: ["./config/sonarr:/config", *media]
+    healthcheck: { <<: *health, test: "curl -fsS http://localhost:8989/ping" }
+
+  prowlarr:
+    <<: *app
+    image: lscr.io/linuxserver/prowlarr:3.2.1.5871-ls174@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f
+    mem_limit: 384m
+    environment:
+      <<: *user
+      PROWLARR__AUTH__APIKEY: ${PROWLARR_API_KEY:?}
+      PROWLARR__AUTH__METHOD: Forms
+      PROWLARR__AUTH__REQUIRED: Enabled
+      PROWLARR__LOG__ANALYTICSENABLED: "false"
+    volumes: ["./config/prowlarr:/config"]
+    healthcheck: { <<: *health, test: "curl -fsS http://localhost:9696/ping" }
+
+  bazarr:
+    <<: *app
+    image: lscr.io/linuxserver/bazarr:v1.6.3-ls377@sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb
+    mem_limit: 512m
+    environment: { <<: *user }
+    volumes: ["./config/bazarr:/config", *media]
+    healthcheck: { <<: *health, test: "curl -fsSL -o /dev/null http://localhost:6767/" }
+
+  qbittorrent:
+    <<: *app
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls495@sha256:af8cc154ff9011302b023e3e9b62366e6c5abaadacb9cbb18b8c346a2802835e
+    mem_limit: 768m
+    stop_grace_period: 30s
+    environment: { <<: *user, WEBUI_PORT: "8080", TORRENTING_PORT: "6881" }
+    volumes: ["./config/qbittorrent:/config", *media]
+    healthcheck: { <<: *health, test: "curl -fsS -o /dev/null http://localhost:8080/" }
+
+  homepage:
+    <<: *app
+    image: ghcr.io/gethomepage/homepage:v2.10.0@sha256:4bc3722255a9265326a963ec0897fd4281a3431f7506e0b4f72dd51187f2242f
+    mem_limit: 384m
+    environment:
+      <<: *user
+      HOMEPAGE_ALLOWED_HOSTS: ${ADDRESS:?}:${PORT_HOME:?},${ADDRESS:?}
+      HOMEPAGE_EXTERNAL_URL: ${SCHEME:?}://${ADDRESS:?}:${PORT_HOME:?}
+      HOMEPAGE_AUTH_ENABLED: "true"
+      HOMEPAGE_AUTH_SECRET: ${HOMEPAGE_AUTH_SECRET:?}
+      HOMEPAGE_AUTH_PASSWORD: ${ADMIN_PASSWORD:?}
+      # used in homepage/services.yaml
+      HOMEPAGE_VAR_PASSWORD: ${ADMIN_PASSWORD:?}
+      HOMEPAGE_VAR_RADARR_KEY: ${RADARR_API_KEY:?}
+      HOMEPAGE_VAR_SONARR_KEY: ${SONARR_API_KEY:?}
+      HOMEPAGE_VAR_JELLYFIN: ${JELLYFIN_LINK:?}
+      HOMEPAGE_VAR_JELLYFIN_CHECK: ${JELLYFIN_CHECK:?}
+      HOMEPAGE_VAR_SEERR: ${SCHEME:?}://${ADDRESS:?}:${PORT_SEERR:?}
+      HOMEPAGE_VAR_RADARR: ${SCHEME:?}://${ADDRESS:?}:${PORT_RADARR:?}
+      HOMEPAGE_VAR_SONARR: ${SCHEME:?}://${ADDRESS:?}:${PORT_SONARR:?}
+      HOMEPAGE_VAR_PROWLARR: ${SCHEME:?}://${ADDRESS:?}:${PORT_PROWLARR:?}
+      HOMEPAGE_VAR_BAZARR: ${SCHEME:?}://${ADDRESS:?}:${PORT_BAZARR:?}
+      HOMEPAGE_VAR_QBITTORRENT: ${SCHEME:?}://${ADDRESS:?}:${PORT_QBITTORRENT:?}
+    volumes: ["./config/homepage:/app/config", "./homepage/icons:/app/public/icons:ro"]
+    # the image has its own health check
+
+  caddy:
+    <<: *app
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    mem_limit: 128m
+    environment: { TZ: "${TZ:?}", SCHEME: "${SCHEME:?}", TLS: "${TLS-}", COOKIE: "${COOKIE-}" }
+    ports:
+      - "${PORT_HOME:?}:3000"
+      - "${PORT_SEERR:?}:5055"
+      - "${PORT_RADARR:?}:7878"
+      - "${PORT_SONARR:?}:8989"
+      - "${PORT_PROWLARR:?}:9696"
+      - "${PORT_BAZARR:?}:6767"
+      - "${PORT_QBITTORRENT:?}:8080"
+    volumes: ["./caddy:/etc/caddy:ro", "./certs:/certs:ro", "./config/caddy/data:/data", "./config/caddy/config:/config"]
+    healthcheck: { <<: *health, start_period: 10s, test: "wget -q --spider http://127.0.0.1:2019/config/" }
+
+networks:
+  apps:

@@ -1,0 +1,20 @@
+title: Home
+theme: dark
+color: zinc
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+disableUpdateCheck: true
+disableIndexing: true
+target: _self
+favicon: /icons/home-180.png
+quicklaunch: { disabled: true }
+pwa:
+  icons:
+    - { src: /icons/home-192.png, type: image/png, sizes: 192x192 }
+    - { src: /icons/home-512.png, type: image/png, sizes: 512x512 }
+# custom.css goes by this order
+layout:
+  - Downloading now: { style: row, columns: 1 }
+  - Films and shows: { style: row, columns: 2, header: false }
+  - Behind the scenes: { style: row, columns: 5, initiallyCollapsed: true }

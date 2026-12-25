@@ -1,0 +1,47 @@
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: |
+          shellcheck *.sh
+          python3 -m py_compile setup.py
+      - name: Settings   # the Archive stays out: it is not ours to test, and it may not answer
+        run: |
+          sed -e "s/^ADDRESS=.*/ADDRESS=$(hostname -I | cut -d' ' -f1)/" -e "s/^INTERNET_ARCHIVE=.*/INTERNET_ARCHIVE=off/" \
+              -e "s/^PUID=.*/PUID=$(id -u)/" -e "s/^PGID=.*/PGID=$(id -g)/" .env.example > .env
+      - name: A wrong setting stops with a message
+        run: |
+          cp .env right; sed -i 's/^MEDIA=.*/MEDIA=films/' .env
+          if ./install.sh > said 2>&1; then exit 1; fi
+          grep '^FAIL .env: MEDIA=films' said; mv right .env
+      - name: Install
+        run: ./install.sh
+      - name: Check
+        run: ./check.sh
+      - name: Install again, nothing may change
+        run: |
+          state() { sha256sum .env; sudo docker compose ps -q | sort; }
+          state > before; ./install.sh; state | diff before -
+      - name: Restart everything, check again
+        run: |
+          sudo systemctl restart docker
+          sudo docker compose up -d --wait
+          ./check.sh
+      - name: Uninstall, films stay
+        run: |
+          echo film > /srv/media/Movies/film.txt
+          ./uninstall.sh --settings
+          test -f /srv/media/Movies/film.txt; test ! -e .env; test ! -e config
+          test -z "$(sudo docker ps -aq)"
+      - name: Logs of the apps
+        if: failure()
+        run: sudo docker compose logs --tail 40

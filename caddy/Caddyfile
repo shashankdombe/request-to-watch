@@ -1,0 +1,39 @@
+# One port per app. SCHEME, TLS and COOKIE come from install.sh: https with your certificate, or plain http.
+{
+	auto_https off
+}
+
+(app) {
+	{$TLS}
+	reverse_proxy {args[0]} {
+		# Radarr, Sonarr and Prowlarr write http:// into their redirects, which an https port refuses
+		header_down Location ^http://(.+) {$SCHEME}://$1
+		# with https, sign-in cookies never travel over plain http
+		header_down Set-Cookie (.+) "$1{$COOKIE}"
+	}
+}
+
+{$SCHEME}://:3000 {
+	import app homepage:3000
+}
+{$SCHEME}://:5055 {
+	import app seerr:5055
+}
+{$SCHEME}://:7878 {
+	import app radarr:7878
+}
+{$SCHEME}://:8989 {
+	import app sonarr:8989
+}
+{$SCHEME}://:9696 {
+	import app prowlarr:9696
+}
+{$SCHEME}://:6767 {
+	import app bazarr:6767
+}
+{$SCHEME}://:8080 {
+	import app qbittorrent:8080
+}
+{$SCHEME}://:8096 {
+	import app jellyfin:8096
+}

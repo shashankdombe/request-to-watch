@@ -1,0 +1,40 @@
+# {{HOMEPAGE_VAR_...}} is filled in by compose.yaml. custom.css and custom.js know the names Films, Shows and Speed.
+- Downloading now:
+    - Films:
+        widget: { type: radarr, url: "http://radarr:7878", key: "{{HOMEPAGE_VAR_RADARR_KEY}}", enableQueue: true }
+    - Shows:
+        widget: { type: sonarr, url: "http://sonarr:8989", key: "{{HOMEPAGE_VAR_SONARR_KEY}}", enableQueue: true }
+    - Speed:
+        widget: { type: qbittorrent, url: "http://qbittorrent:8080", username: admin, password: "{{HOMEPAGE_VAR_PASSWORD}}", fields: ["download"] }
+- Films and shows:
+    - Request a film:
+        icon: mdi-plus-#8fd3cd
+        description: or a show, in Seerr
+        href: "{{HOMEPAGE_VAR_SEERR}}"
+        siteMonitor: http://seerr:5055/api/v1/settings/public
+    - Watch:
+        icon: mdi-play-#8fd3cd
+        description: in Jellyfin
+        href: "{{HOMEPAGE_VAR_JELLYFIN}}"
+        siteMonitor: "{{HOMEPAGE_VAR_JELLYFIN_CHECK}}"
+- Behind the scenes:
+    - Radarr:
+        icon: radarr
+        href: "{{HOMEPAGE_VAR_RADARR}}"
+        siteMonitor: http://radarr:7878/ping
+    - Sonarr:
+        icon: sonarr
+        href: "{{HOMEPAGE_VAR_SONARR}}"
+        siteMonitor: http://sonarr:8989/ping
+    - qBittorrent:
+        icon: qbittorrent
+        href: "{{HOMEPAGE_VAR_QBITTORRENT}}"
+        siteMonitor: http://qbittorrent:8080
+    - Prowlarr:
+        icon: prowlarr
+        href: "{{HOMEPAGE_VAR_PROWLARR}}"
+        siteMonitor: http://prowlarr:9696/ping
+    - Bazarr:
+        icon: bazarr
+        href: "{{HOMEPAGE_VAR_BAZARR}}"
+        siteMonitor: http://bazarr:6767
