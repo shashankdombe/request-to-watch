@@ -6,8 +6,8 @@ Run every command in the folder `request-to-watch`. Start with `./check.sh`: it 
 | You see | Usual reason | Do |
 |---|---|---|
 | `./check.sh` says FAIL for one app | it stopped or hangs | `sudo docker compose restart radarr` (or its name), wait a minute, check again |
-| `./check.sh` says "invalid IP" and "opens without a login" for the same app | it has stopped. Its login is not gone, that message is wrong then | the same |
-| still FAIL | its settings are not right, or a value in `.env` is wrong | `./install.sh`. It repairs all connections, and says which value in `.env` is wrong |
+| `./check.sh` says FAIL settings | a value in `.env` is wrong, and the line names it | correct it, then `./install.sh` |
+| still FAIL | its settings are not right | `./install.sh`, it repairs all connections |
 | the reason isn't clear | | `sudo docker compose logs --tail 50 radarr` |
 | "Host validation failed" on the start page, or links that lead nowhere | this machine has a new address | correct `ADDRESS` in `.env`, then `./install.sh`. Give the machine a fixed address in your router |
 | a request finds nothing | Internet Archive doesn't have it, or didn't answer | wait, or use `./add-film.sh`. To search again: Radarr → the film → the magnifying glass |

@@ -264,7 +264,7 @@ def url(app: str) -> str:
         ip = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", f"{PROJECT}-{app}-1")
     except subprocess.CalledProcessError:
         ip = ""
-    if not ip:
+    if "." not in ip:   # Docker says "invalid IP" for a stopped container
         stop(f"{app} is not running")
     return f"http://{ip}:{PORTS[app]}"
 
@@ -655,10 +655,19 @@ def check_media():
     return problem in ("", "no hard links"), problem or "the apps can write, hard links work"
 
 
+def door(target: str):
+    """Open an address without signing in; returns (status, final URL). Caddy answers with a 5xx when the app behind it is down."""
+    status, final, _ = call(target)
+    if status >= 500:
+        stop(f"the app doesn't answer (HTTP {status})")
+    return status, final
+
+
 def check_login(app: str):
     base = outside(app)
     closed = f"/api/{ARRS[app][1]}/system/status" if app in ARRS else LOGIN[app][1]
-    if call(base + closed)[0] not in (401, 403) and "login" not in call(base + closed)[1]:
+    status, final = door(base + closed)
+    if status not in (401, 403) and "login" not in final:
         return False, "opens without a login"
     if login(base, app, "wrong-" + secrets.token_hex(4)):
         return False, "takes a wrong password"
@@ -667,7 +676,8 @@ def check_login(app: str):
 
 def check_home():
     base, me = outside("home"), browser()
-    if call(base + "/api/services")[0] == 200 and "signin" not in call(base + "/api/services")[1]:
+    status, final = door(base + "/api/services")
+    if status == 200 and "signin" not in final:
         return False, "shows its data without a login"
     token = json.loads(call(base + "/api/auth/csrf", opener=me)[2])["csrfToken"]
     call(base + "/api/auth/callback/credentials", urllib.parse.urlencode({"csrfToken": token, "password": E["ADMIN_PASSWORD"]}).encode(), opener=me)
@@ -677,7 +687,7 @@ def check_home():
 
 def check_seerr():
     base = outside("seerr") + "/api/v1"
-    if call(base + "/settings/main")[0] not in (401, 403):
+    if door(base + "/settings/main")[0] not in (401, 403):
         return False, "shows its settings without a login"
     data = json.loads((ROOT / "config/seerr/settings.json").read_text())
     if not data["public"]["initialized"]:
@@ -687,6 +697,7 @@ def check_seerr():
 
 
 def check_jellyfin():
+    door(E["JELLYFIN_LINK"])
     status, _, text = call(E["JELLYFIN_LINK"] + "/System/Info/Public")
     if status != 200 or not json.loads(text).get("StartupWizardCompleted"):
         return False, f"is not set up yet at {E['JELLYFIN_LINK']}"
@@ -717,6 +728,7 @@ def check_archive():
 
 def check() -> int:
     tests = {
+        "settings": lambda: (bool(checked_env()), "every value in .env can be used"),
         "all apps are up": check_containers,
         "media folder": check_media,
         "Homepage": check_home,
