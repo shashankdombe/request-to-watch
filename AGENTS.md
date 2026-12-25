@@ -2,6 +2,8 @@
 
 This project installs eight apps, and Caddy as the door to them, with Docker so that a person can request a film in Seerr and watch it in Jellyfin. `README.md` explains it, `docs/MAINTENANCE.md` solves problems.
 
+Asked to install it? Follow "Let an AI install it for you" in `README.md`: look first, ask the person, show the plan, then install and test.
+
 | File | Holds |
 |---|---|
 | `.env` | the person's settings, the password and the keys (not in git) |

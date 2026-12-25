@@ -6,7 +6,8 @@ Run every command in the folder `request-to-watch`. Start with `./check.sh`: it 
 | You see | Usual reason | Do |
 |---|---|---|
 | `./check.sh` says FAIL for one app | it stopped or hangs | `sudo docker compose restart radarr` (or its name), wait a minute, check again |
-| still FAIL | its settings are not right | `./install.sh`, it repairs all connections |
+| `./check.sh` says "invalid IP" and "opens without a login" for the same app | it has stopped. Its login is not gone, that message is wrong then | the same |
+| still FAIL | its settings are not right, or a value in `.env` is wrong | `./install.sh`. It repairs all connections, and says which value in `.env` is wrong |
 | the reason isn't clear | | `sudo docker compose logs --tail 50 radarr` |
 | "Host validation failed" on the start page, or links that lead nowhere | this machine has a new address | correct `ADDRESS` in `.env`, then `./install.sh`. Give the machine a fixed address in your router |
 | a request finds nothing | Internet Archive doesn't have it, or didn't answer | wait, or use `./add-film.sh`. To search again: Radarr → the film → the magnifying glass |
@@ -41,7 +42,7 @@ Everything requested or changed after the backup is gone; films stay. On a new m
 2. Only where the apps are installed already: stop them, and keep the settings of today aside.
    ```bash
    sudo docker compose down
-   sudo mv config config.old
+   sudo mv config "config.old-$(date +%F-%H%M)"
    ```
 3. Put the backup in place and start.
    ```bash
@@ -49,7 +50,7 @@ Everything requested or changed after the backup is gone; films stay. On a new m
    ./install.sh
    ./check.sh
    ```
-4. On a new machine, `ADDRESS` in `.env` is still the old one: correct it, then `./install.sh` again. When everything works: `sudo rm -r config.old`.
+4. On a new machine, `ADDRESS` in `.env` is still the old one: correct it, then `./install.sh` again. When everything works, delete the settings you put aside; they hold your password too: `sudo rm -r config.old-*`.
 
 ## Update one app
 Usually you update everything together with `git pull && ./install.sh`. To take a newer version of one app before this project does:

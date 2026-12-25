@@ -7,6 +7,10 @@ them one password. It is small enough to read: two Compose files, one Python fil
 
 <img src="docs/images/start-page.png" width="300" alt="The start page on a phone: a film at 47 percent, and the buttons Request a film and Watch"> <img src="docs/images/request.png" width="300" alt="Asking for a film in Seerr, with the quality Normal chosen">
 
+**In short:** free, for one Linux machine at home. About 5 minutes to install, plus Docker if you don't have it. You need to be able to use a terminal, or [let an AI do it with you](#let-an-ai-install-it-for-you).
+
+[Install](#install) · [Your first film](#your-first-film) · [How it works](#how-it-works) · [Settings](#settings) · [Questions](#questions) · [Something is wrong](docs/MAINTENANCE.md#something-is-wrong) · [Known limits](#known-limits) · [How it was made](#how-it-was-made)
+
 ## Use it for films you may share
 Films and shows are protected by copyright. Use this only for what you may download and share where you live: films in the public domain, films with a
 free licence, or your own. The one search source it sets up is [Internet Archive](https://archive.org/details/movies). The Archive doesn't check every upload, so look
@@ -42,9 +46,55 @@ The start page asks only for the password; everywhere else the user name is `adm
 ```
 On your phone, open the start page and choose "Add to Home Screen" in the share menu.
 
+## Let an AI install it for you
+This works with an AI that can run commands on the machine, such as Claude Code. An AI in a chat window can guide you too: then you type its commands and paste the answers back. Copy all of this:
+
+```text
+Install "request-to-watch" on my Linux machine and explain each step in plain words. I may be new to this.
+Project: https://github.com/shashankdombe/request-to-watch
+
+Before anything else, read these files of the project completely: README.md, AGENTS.md, .env.example, docs/MAINTENANCE.md, SECURITY.md.
+Follow them. If they and this text disagree, the files are right. Don't invent commands or settings that they don't have.
+
+1. LOOK FIRST, change nothing. Find out and tell me in a short table: the Linux version, 64-bit or not, memory, free disk space, whether git, Python 3.9 or
+   newer, Docker and Docker Compose v2 are there and running, and whether one of the ports in .env.example is in use. Say clearly if something is missing
+   or not tested by the project.
+2. ASK ME, all in one message, with your suggestion for each:
+   - Which folder for the films? It needs a lot of space and must not be inside the project's folder.
+   - Do I have Jellyfin already? If yes, its address.
+   - Which languages for subtitles, and which time zone?
+   - Are the size limits in .env.example right for my disk?
+   - Is this machine only in my home network? If it has a public address, stop and tell me why this is not the place for it.
+   Find out ADDRESS, PUID and PGID yourself and show me what you found.
+3. SHOW ME THE PLAN: every command that installs software or needs sudo. Wait for my yes.
+4. INSTALL: what is missing, then the project as in README, "Install". Fill in .env with my answers. Run ./install.sh. If I have to type my sudo password,
+   tell me to do it in my own terminal; never ask me for it.
+5. TEST: run ./check.sh. No line may say FAIL. A NOTE about Internet Archive is normal. If something fails, use the table "Something is wrong" in
+   docs/MAINTENANCE.md, change one thing at a time, and test again. After three tries without success, stop and give me the exact message.
+6. FIRST FILM: take me through "Your first film" in README, until it plays in Jellyfin.
+7. FINISH with a short summary: the address of the start page, how to put it on my phone, how I see my password myself, how to update, how to make a backup,
+   what is still open, and how to remove everything.
+
+Rules, all the time:
+- Never show, repeat, store or send a password or key. After ./install.sh has run, .env holds them: don't print that file. To change a setting there, change only
+  its line. Give me the command to see the password; I run it.
+- Never open a port on my router, never remove a login, and don't switch off a firewall.
+- Don't delete anything of mine. Ask before every step that can't be undone.
+- The project sets up one search source, Internet Archive. Don't add others.
+- If you are not sure, say so and ask.
+```
+
+**Later on**, open your AI in the folder `request-to-watch` and use one of these:
+
+| You want | Say |
+|---|---|
+| help with a fault | `Read AGENTS.md and docs/MAINTENANCE.md. This is wrong: ... . Run ./check.sh, tell me the likely cause, and ask me before you change something. Never show my password.` |
+| an update | `Read AGENTS.md, CHANGELOG.md and docs/MAINTENANCE.md. Make a backup, then update as README says, then run ./check.sh. Ask me before each step, and never show my password.` |
+| to understand it | `Read README.md, compose.yaml and setup.py. Explain in plain words what each app does and what happens after I request a film.` |
+
 ## Your first film
 Big Buck Bunny is a short animated film that its makers, the Blender Foundation, gave away with a free licence.
-1. Open the start page and give your password. Choose **Request a film**, and sign in to Seerr with **Login with Jellyfin**, as `admin` with the same password.
+1. Open the start page and give your password. Choose **Request a film**. Seerr shows "Login with Jellyfin": sign in as `admin` with the same password.
 2. Search for `Big Buck Bunny`. Tap the first hit, the one with the picture of the rabbit (another one without a picture is not the film), choose **Request**, and confirm with **Request**.
    If you don't see it: add `/movie/10378` to the address of Seerr, for example `http://192.0.2.10:5055/movie/10378`.
 3. Radarr now searches Internet Archive by itself. The Archive often doesn't answer Prowlarr, the app that searches. So hand over the film directly:
@@ -127,6 +177,22 @@ Read [CHANGELOG.md](CHANGELOG.md) and make a [backup](docs/MAINTENANCE.md#back-u
 ```
 Neither touches your media folder. After the second one you can delete the folder `request-to-watch`.
 
+## Questions
+| Question | Answer |
+|---|---|
+| Does it cost anything? | No. All the apps are free and need no subscription. |
+| Windows or Mac? | Not directly. A virtual machine with Ubuntu works: we tested it in one on Windows (Hyper-V). On a Mac it is not tested. |
+| A Raspberry Pi or a NAS? | A Raspberry Pi 4 or 5 should work, but is not tested. For a NAS look at [Alternatives](#alternatives). |
+| Do I need to understand all the apps? | No. For every day there are two: Seerr to ask, Jellyfin to watch. The start page leads to both. |
+| Can my family use it? | Yes. Make an account for each in Jellyfin, then Seerr → Users → Import. |
+| Does it work on the TV? | Yes, with the Jellyfin app. Give it the address that **Watch** on the start page opens, up to the port, for example `http://192.0.2.10:8096`. |
+| Does a film download again after I delete it? | Not if you delete it in Radarr, with its files. It then waits 30 days in `_downloads/_deleted`. |
+| Can I choose the quality? | Yes, as `admin`, in the request form: Normal (up to 1080p) or 4K. Others get Normal. The size limits are in `.env`. |
+| Can I request several films at once? | Yes. Two download at the same time, a few more if some are very slow. The others wait. |
+| Why is a download slow? | Mostly because few people share that file. More in [docs/MAINTENANCE.md](docs/MAINTENANCE.md#something-is-wrong). |
+| Does it change my existing films? | Files that are already in `Movies` or `TV` are left alone. |
+| How do I get rid of it? | `./uninstall.sh`. Your films stay. |
+
 ## Known limits
 - **Internet Archive often doesn't answer Prowlarr.** Prowlarr says who it is when it asks, and on our test days the Archive let many of those requests wait without an answer. We don't
   disguise it. `./add-film.sh` asks under this project's own name, and only when you run it.
@@ -147,6 +213,18 @@ They do more, or something else. We read their pages in December 2026 and tried 
 | [iamngoni/media-server](https://github.com/iamngoni/media-server) | more than films on one machine: also music, Home Assistant and monitoring; you connect the apps yourself |
 
 Take **this one** if you want few parts that you can read in an evening, exact versions that change only when you say so, a start page made for the phone, your existing Jellyfin or a new one, and a legal search source set up and no other.
+
+## How it was made
+Claude, the AI from Anthropic, helped to build this. It wrote most of the code and of these texts, in Claude Code, in December 2026. [Shashank Dombe](https://github.com/shashankdombe) decided what it should do, and uses a set-up like this one at home.
+
+What was done so that you don't have to take that on trust:
+- Installed on new Ubuntu machines again and again by following this page: a second installation, restart, backup and restore, https, removal, and a film from request to Jellyfin.
+- A fresh AI installed it on an empty machine with only the prompt above, up to a playing film.
+- Two fresh AI reviewers looked for security holes and mistakes. Those were corrected; what stays open is in [SECURITY.md](SECURITY.md).
+- GitHub installs and tests every change on a new machine: [the results](https://github.com/shashankdombe/request-to-watch/actions).
+
+**What is missing:** no independent programmer has read the code yet. It is short, so please do, and [tell us](https://github.com/shashankdombe/request-to-watch/issues) what you find. When you report a fault, add the lines of `./check.sh` that say FAIL, the version of your Linux and of Docker,
+and never your `.env`.
 
 ## Licence
 [MIT](LICENSE) for the files here. The apps have their own licences, and this project belongs to none of them: [Seerr](https://github.com/seerr-team/seerr), [Radarr](https://github.com/Radarr/Radarr), [Sonarr](https://github.com/Sonarr/Sonarr),
